@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Duck.ai Prompt</title>
+  <style>
+    :root { color-scheme: light dark; font-family: system-ui, sans-serif; }
+    body { max-width: 720px; margin: 10vh auto; padding: 0 1.25rem; }
+    h1 { font-size: 1.5rem; }
+    label { display: block; margin: 1rem 0 .4rem; font-weight: 600; }
+    textarea { box-sizing: border-box; width: 100%; min-height: 7rem; padding: .75rem; resize: vertical; font: inherit; }
+    select { padding: .5rem; font: inherit; }
+    button { margin-top: .75rem; padding: .6rem 1.1rem; font: inherit; cursor: pointer; }
+    button:disabled { cursor: wait; opacity: .6; }
+    #spinner { display: inline-flex; gap: .2rem; margin: .85rem 0 .25rem 1rem; }
+    #spinner[hidden], #abort[hidden] { display: none; }
+    #spinner img { width: 1.5rem; height: 1.5rem; object-fit: contain; animation: spin 1s linear infinite; }
+    #spinner img:nth-child(2) { animation-delay: .15s; }
+    #spinner img:nth-child(3) { animation-delay: .3s; }
+    #spinner[hidden], #abort[hidden] { display: none; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    #status { min-height: 1.5em; margin-top: .75rem; color: #a33; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>DuckDuckCode</h1>
+    <form id="prompt-form">
+      <label for="provider">AI provider</label>
+      <select id="provider" name="provider">
+        <option value="duck">Duck.ai</option>
+        <option value="lumo">Proton Lumo</option>
+        <option value="mistral">Mistral Le Chat</option>
+      </select>
+      <label for="language">Language</label>
+      <select id="language" name="language">
+        <option>C++</option>
+        <option>Go</option>
+        <option>Java</option>
+        <option>Python</option>
+        <option>Rust</option>
+        <option>Swift</option>
+        <option>Typescript</option>
+      </select>
+      <label for="prompt">Prompt</label>
+      <textarea id="prompt" name="prompt" placeholder="Ask anything…" required autofocus></textarea>
+      <button id="submit" type="submit">Enter</button>
+      <button id="abort" type="button" hidden>Abort</button>
+      <span id="spinner" role="status" aria-label="Processing" hidden><img src="turtle.png" alt=""><img src="turtle.png" alt=""><img src="turtle.png" alt=""></span>
+      <div id="status" role="status" aria-live="polite"></div>
+      <label for="output">Output (Duck.ai)</label>
+      <textarea id="output" readonly placeholder="The selected provider’s code will appear here…"></textarea>
+    </form>
+  </main>
+  <script>
+    const form = document.querySelector('#prompt-form');
+    const promptInput = document.querySelector('#prompt');
+    const languageInput = document.querySelector('#language');
+    const providerInput = document.querySelector('#provider');
+    const output = document.querySelector('#output');
+    const outputLabel = document.querySelector('label[for="output"]');
+    const submit = document.querySelector('#submit');
+    const abort = document.querySelector('#abort');
+    const spinner = document.querySelector('#spinner');
+    const status = document.querySelector('#status');
+
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const prompt = promptInput.value.trim();
+      if (!prompt) return;
+      submit.disabled = true;
+      abort.hidden = false;
+      spinner.hidden = false;
+      outputLabel.textContent = `Output (${providerInput.options[providerInput.selectedIndex].text})`;
+      status.textContent = `Waiting for ${providerInput.options[providerInput.selectedIndex].text}…`;
+      output.value = '';
+      try {
+        const response = await fetch('/api/prompt', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ prompt, language: languageInput.value, provider: providerInput.value }),
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || 'Request failed.');
+        output.value = data.output || '';
+        outputLabel.textContent = `Output (${providerInput.options[providerInput.selectedIndex].text})`;
+        status.textContent = data.output ? '' : 'The selected provider returned an empty response.';
+      } catch (error) {
+        status.textContent = error.message;
+      } finally {
+        submit.disabled = false;
+        abort.hidden = true;
+        spinner.hidden = true;
+      }
+    });
+
+    abort.addEventListener('click', async () => {
+      abort.disabled = true;
+      status.textContent = 'Aborting…';
+      await fetch('/api/abort', { method: 'POST' }).catch(() => {});
+      status.textContent = 'Query aborted.';
+      submit.disabled = false;
+      abort.hidden = true;
+      spinner.hidden = true;
+    });
+  </script>
+</body>
+</html>
